@@ -2,9 +2,9 @@ name: enquiry-qualifier tests
 
 on:
   push:
-    paths: ["enquiry-qualifier/**", ".github/workflows/enquiry-qualifier-tests.yml"]
+    paths: ["enquiry-qualifier/**", "render.yaml", ".github/workflows/enquiry-qualifier-tests.yml"]
   pull_request:
-    paths: ["enquiry-qualifier/**", ".github/workflows/enquiry-qualifier-tests.yml"]
+    paths: ["enquiry-qualifier/**", "render.yaml", ".github/workflows/enquiry-qualifier-tests.yml"]
 
 jobs:
   test:
@@ -20,6 +20,12 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
-      - run: pip install "pydantic>=2.6" "python-docx>=1.1" "pytest>=8"
+      - run: pip install -r requirements.txt
       - run: python -m pytest -q
       - run: python -m enquiry_qualifier.cli --analyzer rule-based --crm-dir /tmp/crm
+      - name: API smoke test
+        run: |
+          uvicorn api.app:app --port 8000 &
+          sleep 5
+          curl -fsS http://127.0.0.1:8000/health
+          curl -fsS -X POST http://127.0.0.1:8000/api/enquiries/sample > /dev/null

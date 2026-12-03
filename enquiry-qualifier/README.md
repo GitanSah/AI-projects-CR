@@ -8,7 +8,8 @@ decides. The result is saved against the customer in the CRM.
 ```
 python -m enquiry_qualifier.cli --analyzer rule-based        # offline demo, no API key
 python -m enquiry_qualifier.cli --analyzer gaik --provider azure
-python -m pytest -q                                           # 12 tests
+python -m pytest -q                                           # tests (API tests need requirements.txt)
+uvicorn api.app:app --reload                                  # REST API, see section 5
 ```
 
 ---
@@ -163,7 +164,58 @@ The flow works like this:
   under GDPR.
 * Keep the config in environment variables. The code only passes the provider name.
 
-## 5. Moving to production
+## 5. Web API and Lovable front end
+
+```
+Lovable (React UI)  ──HTTPS/JSON──>  FastAPI (api/app.py on Render)  ──>  enquiry_qualifier package
+                                                                       └─> GAIK (when ANALYZER=gaik)
+```
+
+Run the API locally:
+
+```bash
+pip install -r requirements.txt
+uvicorn api.app:app --reload        # http://127.0.0.1:8000/docs
+```
+
+| Method | Path | Step |
+|---|---|---|
+| GET | `/health` | status, active analyzer |
+| GET | `/api/customers`, `/api/catalogue` | reference data |
+| PUT | `/api/catalogue` | 1: replace the catalogue (JSON/CSV) |
+| POST | `/api/enquiries` (multipart) | 1–3: upload .eml or paste text, plus attachments, then analyse |
+| POST | `/api/enquiries/sample` | demo enquiry |
+| GET | `/api/enquiries`, `/api/enquiries/{id}` | list, open |
+| POST | `/api/enquiries/{id}/analyse` | 2–3: re-run the AI |
+| POST | `/api/enquiries/{id}/answers` | 4: the customer's answers |
+| POST | `/api/enquiries/{id}/correction` | 5: corrected summary or services |
+| POST | `/api/enquiries/{id}/decision` | 5–6: proceed or close, then save to the CRM |
+| GET | `/api/customers/{id}/crm` | 6: saved CRM records |
+
+Every enquiry response includes `can_proceed` and `proceed_blockers`, so the UI can disable
+**Proceed to quotation** with the same rules the backend enforces.
+
+**Deploy the API (Render, free plan):**
+1. Sign in at render.com with GitHub and allow access to this repo.
+2. Go to **New → Blueprint**, pick this repo, and Render reads `render.yaml`.
+3. Leave `API_KEY` empty for a public demo, or set one. A key placed in a browser app can be seen by
+   anyone who opens it, so it's only a light gate.
+4. Once it's live, open `https://<service>.onrender.com/docs`.
+
+Notes:
+- The free plan sleeps after inactivity, so the first call can take about 50 seconds.
+- Demo data lives in `/tmp` and resets when the service restarts. Use a persistent disk or Postgres
+  for real use.
+- The same code also runs from the `Dockerfile` on Railway, Fly.io, Azure Container Apps or CSC Rahti.
+
+**Front end:** paste [`docs/LOVABLE_PROMPT.md`](docs/LOVABLE_PROMPT.md) into a new Lovable project and
+set `API_BASE_URL` to the Render URL. CORS already allows `*.lovable.app`, `*.lovableproject.com` and
+localhost. Add any other domain with `CORS_ORIGINS`.
+
+**Switch on GAIK:** in Render, set `ANALYZER=gaik`, `LLM_PROVIDER=azure` (or `aitta`) and the
+provider's key variables. Then add `gaik[extract,parser]` to `requirements.txt`.
+
+## 6. Moving to production
 
 * **UI:** a FastAPI backend around `QualificationService`, with a Streamlit or React front end. The
   layout: customer picker and uploads, then the AI draft with an editable summary, service checkboxes

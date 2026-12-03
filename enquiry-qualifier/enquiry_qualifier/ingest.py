@@ -80,6 +80,29 @@ def load_enquiry_email(path: Path, customer_id: str,
     )
 
 
+def enquiry_from_parts(customer_id: str, body: str, subject: str = "", sender: str = "",
+                       attachments: list[tuple[str, bytes]] | None = None) -> Enquiry:
+    """For UIs where the coordinator pastes the email text instead of uploading a .eml."""
+    docs = [SourceDocument(name="email body", kind="email", text=body)]
+    for name, data in attachments or []:
+        docs.append(_parse_bytes(name, data))
+    return Enquiry(enquiry_id=f"ENQ-{uuid.uuid4().hex[:8].upper()}", customer_id=customer_id,
+                   subject=subject, sender=sender, documents=docs)
+
+
+def enquiry_from_eml_bytes(customer_id: str, eml: bytes,
+                           attachments: list[tuple[str, bytes]] | None = None) -> Enquiry:
+    tmp = Path("/tmp") / f"eq_{uuid.uuid4().hex}.eml"
+    tmp.write_bytes(eml)
+    try:
+        enquiry = load_enquiry_email(tmp, customer_id)
+    finally:
+        tmp.unlink(missing_ok=True)
+    for name, data in attachments or []:
+        enquiry.documents.append(_parse_bytes(name, data))
+    return enquiry
+
+
 # ---------- reference data ----------------------------------------------------
 
 def load_catalogue(path: Path) -> list[CatalogueService]:
