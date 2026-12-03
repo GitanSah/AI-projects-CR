@@ -5,6 +5,7 @@ from __future__ import annotations
 import csv
 import email
 import json
+import re
 import uuid
 from email import policy
 from pathlib import Path
@@ -43,10 +44,30 @@ def parse_file(path: Path) -> str:
 
     if suffix == ".docx":  # fallback
         import docx
-        return "\n".join(p.text for p in docx.Document(str(path)).paragraphs)
+        d = docx.Document(str(path))
+        lines = [p.text for p in d.paragraphs]
+        for table in d.tables:
+            lines += [" | ".join(c.text for c in row.cells) for row in table.rows]
+        return "\n".join(lines)
     if suffix == ".pdf":
-        raise RuntimeError("PDF parsing needs gaik[parser] (or pymupdf) installed")
+        from pypdf import PdfReader
+        return "\n".join((page.extract_text() or "") for page in PdfReader(str(path)).pages)
+    if suffix in (".xlsx", ".xlsm"):
+        return xlsx_to_text(path)
     return path.read_text(encoding="utf-8", errors="replace")
+
+
+def xlsx_to_text(path: Path) -> str:
+    """Spreadsheet -> pipe-separated text (one block per sheet). GAIK alternative: SpreadsheetParser."""
+    import openpyxl
+    wb = openpyxl.load_workbook(str(path), data_only=True, read_only=True)
+    out = []
+    for ws in wb.worksheets:
+        out.append(f"[sheet: {ws.title}]")
+        for row in ws.iter_rows(values_only=True):
+            if any(v is not None for v in row):
+                out.append(" | ".join("" if v is None else str(v) for v in row))
+    return "\n".join(out)
 
 
 def _as_text(result) -> str:
@@ -91,7 +112,8 @@ def enquiry_from_parts(customer_id: str, body: str, subject: str = "", sender: s
 
 
 def enquiry_from_eml_bytes(customer_id: str, eml: bytes,
-                           attachments: list[tuple[str, bytes]] | None = None) -> Enquiry:
+                           attachments: list[tuple[str, bytes]] | None = None,
+                           enquiry_id: str | None = None) -> Enquiry:
     tmp = Path("/tmp") / f"eq_{uuid.uuid4().hex}.eml"
     tmp.write_bytes(eml)
     try:
@@ -100,22 +122,60 @@ def enquiry_from_eml_bytes(customer_id: str, eml: bytes,
         tmp.unlink(missing_ok=True)
     for name, data in attachments or []:
         enquiry.documents.append(_parse_bytes(name, data))
+    if enquiry_id:
+        enquiry.enquiry_id = enquiry_id
     return enquiry
+
+
+def sender_address(sender: str) -> str:
+    """'Name <a@b.fi>' -> 'a@b.fi' (lower case)."""
+    m = re.search(r"[\w.+\-]+@[\w.\-]+", sender or "")
+    return m.group(0).lower() if m else ""
 
 
 # ---------- reference data ----------------------------------------------------
 
-def load_catalogue(path: Path) -> list[CatalogueService]:
+def _slug(text: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "_", text.lower().replace("²", "2")).strip("_")
+
+
+def load_catalogue(path: Path, label_aliases: dict[str, str] | None = None) -> list[CatalogueService]:
+    """JSON list, or CSV in one of two layouts:
+    * service_id,name,description,keywords,required_info          (';'-separated keys)
+    * service_id,name_en,name_fi,description,required_information,eligibility,indicative_price
+      (';'-separated human labels, e.g. the GAIK hackathon UC9 catalogue). Labels become keys via
+      `label_aliases` (label -> key) or a slug of the label.
+    """
     if path.suffix.lower() == ".json":
-        return [CatalogueService(**row) for row in json.loads(path.read_text())]
-    with path.open(newline="", encoding="utf-8") as f:   # CSV with ;-separated lists
-        return [CatalogueService(
-            service_id=r["service_id"], name=r["name"], description=r["description"],
-            keywords=[k.strip() for k in r.get("keywords", "").split(";") if k.strip()],
-            required_info=[k.strip() for k in r.get("required_info", "").split(";") if k.strip()],
-        ) for r in csv.DictReader(f)]
+        return [CatalogueService(**row) for row in json.loads(path.read_text(encoding="utf-8"))]
+    aliases = {k.lower(): v for k, v in (label_aliases or {}).items()}
+    services = []
+    with path.open(newline="", encoding="utf-8-sig") as f:
+        for r in csv.DictReader(f):
+            if "required_information" in r:
+                labels = [x.strip() for x in r["required_information"].split(";") if x.strip()]
+                keyed = {aliases.get(lbl.lower(), _slug(lbl)): lbl for lbl in labels}
+                services.append(CatalogueService(
+                    service_id=r["service_id"], name=r.get("name_en") or r.get("name", ""),
+                    name_fi=r.get("name_fi"), description=r["description"],
+                    required_info=list(keyed), required_info_labels=keyed,
+                    eligibility=r.get("eligibility"), indicative_price=r.get("indicative_price")))
+            else:
+                services.append(CatalogueService(
+                    service_id=r["service_id"], name=r["name"], description=r["description"],
+                    keywords=[k.strip() for k in r.get("keywords", "").split(";") if k.strip()],
+                    required_info=[k.strip() for k in r.get("required_info", "").split(";") if k.strip()]))
+    return services
 
 
 def load_customers(path: Path) -> list[Customer]:
-    with path.open(newline="", encoding="utf-8") as f:
-        return [Customer(**r) for r in csv.DictReader(f)]
+    out = []
+    with path.open(newline="", encoding="utf-8-sig") as f:
+        for r in csv.DictReader(f):
+            row = {k: (None if (v or "").strip() in {"", "—", "-"} else v.strip()) for k, v in r.items()}
+            email_addr = row.get("main_contact_email")
+            if email_addr and not row.get("email_domain"):
+                row["email_domain"] = email_addr.split("@")[-1].lower()
+            row["is_placeholder"] = (row.get("name") or "").startswith("(") or row["customer_id"].upper().endswith("NEW")
+            out.append(Customer(**{k: v for k, v in row.items() if k in Customer.model_fields}))
+    return out

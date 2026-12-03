@@ -11,7 +11,8 @@ from __future__ import annotations
 
 from typing import Protocol
 
-from ..catalogue import essential_info, ground, question_for
+from ..catalogue import essential_info, ground
+from ..catalogue import question_for as default_question
 from ..models import (CatalogueService, Customer, Enquiry, EnquiryAnalysis,
                       ExtractedFact, MissingInfoQuestion, ServiceSuggestion)
 
@@ -54,7 +55,9 @@ def evidence_is_in_source(evidence: str, source_text: str) -> bool:
 
 def finalize(draft: AnalysisDraft, catalogue: list[CatalogueService], analyzer_name: str,
              previous_questions: list[MissingInfoQuestion] | None = None,
-             source_text: str | None = None) -> EnquiryAnalysis:
+             source_text: str | None = None, base_keys: list[str] | None = None,
+             question_for=None) -> EnquiryAnalysis:
+    """question_for(key, catalogue) -> (english, finnish|None); defaults to generic templates."""
     suggestions, rejected = ground(draft.suggestions, catalogue)
     if source_text is not None:   # hallucinated quote -> treat the fact as unknown
         for f in draft.facts:
@@ -62,13 +65,19 @@ def finalize(draft: AnalysisDraft, catalogue: list[CatalogueService], analyzer_n
                 f.evidence = ""
     facts = {f.key: f for f in draft.facts}
 
-    needed = essential_info([s.service_id for s in suggestions], catalogue)
+    needed = essential_info([s.service_id for s in suggestions], catalogue, base_keys)
     prev = {q.key: q for q in previous_questions or []}
     questions = []
     for key, services in needed.items():
         if _has_value(facts.get(key)):
             continue
-        q = prev.get(key) or MissingInfoQuestion(key=key, question=question_for(key))
+        if key in prev:
+            q = prev[key]
+        elif question_for is not None:
+            en, fi = question_for(key, catalogue)
+            q = MissingInfoQuestion(key=key, question=en, question_fi=fi)
+        else:
+            q = MissingInfoQuestion(key=key, question=default_question(key))
         q.needed_for = services
         questions.append(q)
 

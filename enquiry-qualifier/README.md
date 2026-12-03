@@ -1,5 +1,14 @@
 # Enquiry Qualifier: AI-assisted enquiry assessment before quotation
 
+> **GAIK hackathon UC9 – Customer Enquiry Review.** Runs on the UC9 synthetic data (Arvotec Oy, technical
+> building services) in `datasets/arvotec_uc9/`. See **[SUBMISSION.md](SUBMISSION.md)** for the evaluation
+> criteria C1–C7, what works, what's simulated and what's still to build.
+>
+> ```bash
+> python -m enquiry_qualifier.seed --show   # the 10 UC9 e-mails through the workflow
+> python -m enquiry_qualifier.evaluate      # metrics against evaluation/expected_uc9.json
+> ```
+
 This tool helps a sales coordinator qualify an incoming customer enquiry. The AI reads the email and its
 attachments, summarises the customer's needs, suggests services from the **actual catalogue**, and lists
 the **questions to ask** when essential information is missing. The coordinator answers, corrects and
@@ -63,6 +72,11 @@ enquiry_qualifier/
   workflow.py          Steps 1-6 as a state machine with business rules
   crm.py               CRMAdapter protocol + JsonFileCRM + compact CRM payload
   storage.py           Record store + CRM in Postgres (DATABASE_URL) or local files
+  domains/arvotec.py   UC9 domain pack: FI/EN keywords, fact patterns, questions, catalogue eligibility rules
+  analyzers/domain_rules.py  Offline analyzer driven by a domain pack
+  datasets.py          DATASET=arvotec_uc9 (default) | it_sample; customer matching; UC9 seeding
+  seed.py              Wires dataset + analyzer + storage; loads demo enquiries on first start
+  evaluate.py          Metrics against evaluation/expected_uc9.json
   cli.py               End-to-end demo
 ```
 

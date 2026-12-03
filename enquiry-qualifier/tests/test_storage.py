@@ -64,6 +64,8 @@ def test_api_uses_postgres_when_database_url_set(tmp_path, monkeypatch):
     from fastapi.testclient import TestClient
     _reset_pg()
     monkeypatch.setenv("DATABASE_URL", PG_URL)
+    monkeypatch.setenv("DATASET", "it_sample")
+    monkeypatch.setenv("SEED_DEMO_DATA", "false")
     monkeypatch.setenv("DATA_DIR", str(tmp_path))
     monkeypatch.delenv("API_KEY", raising=False)
     import api.app as app_module

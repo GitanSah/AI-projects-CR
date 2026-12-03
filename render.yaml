@@ -13,6 +13,8 @@ services:
     envVars:
       - key: PYTHON_VERSION
         value: "3.12.8"
+      - key: DATASET
+        value: arvotec_uc9         # GAIK hackathon UC9 data; loaded on first start
       - key: ANALYZER
         value: rule-based          # change to gaik once a model key is added below
       - key: DATA_DIR

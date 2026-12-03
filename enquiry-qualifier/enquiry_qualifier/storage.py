@@ -23,6 +23,7 @@ class RecordStore(Protocol):
     def save(self, rec: QualificationRecord) -> None: ...
     def get(self, enquiry_id: str) -> Optional[QualificationRecord]: ...
     def all(self, customer_id: Optional[str] = None) -> list[QualificationRecord]: ...
+    def clear(self) -> None: ...
 
 
 def _created(rec: QualificationRecord):
@@ -48,6 +49,10 @@ class FileRecordStore:
         p = self.root / f"{Path(enquiry_id).name}.json"
         return QualificationRecord.model_validate_json(p.read_text(encoding="utf-8")) if p.exists() else None
 
+    def clear(self) -> None:
+        for p in self.root.glob("*.json"):
+            p.unlink()
+
     def all(self, customer_id: Optional[str] = None) -> list[QualificationRecord]:
         recs = [QualificationRecord.model_validate_json(p.read_text(encoding="utf-8"))
                 for p in self.root.glob("*.json")]
@@ -57,6 +62,10 @@ class FileRecordStore:
 
 class FileCRM(JsonFileCRM):
     kind = "file"
+
+    def clear(self) -> None:
+        for p in self.root.glob("*/*.json"):
+            p.unlink()
 
     def list_for_customer(self, customer_id: str) -> list[QualificationRecord]:
         folder = self.root / Path(customer_id).name
@@ -122,6 +131,10 @@ class PostgresRecordStore:
                 (rec.enquiry.enquiry_id, rec.enquiry.customer_id, rec.status.value,
                  _created(rec) or None, rec.model_dump_json()))
 
+    def clear(self) -> None:
+        with self.pg.connect() as conn:
+            conn.execute("DELETE FROM enquiry_records")
+
     def get(self, enquiry_id: str) -> Optional[QualificationRecord]:
         with self.pg.connect() as conn:
             row = conn.execute("SELECT record FROM enquiry_records WHERE enquiry_id = %s",
@@ -158,6 +171,10 @@ class PostgresCRM:
                  record.decision.outcome.value if record.decision else None,
                  json.dumps(crm_payload(record), ensure_ascii=False), record.model_dump_json()))
         return f"postgres:crm_qualifications/{record.enquiry.enquiry_id}"
+
+    def clear(self) -> None:
+        with self.pg.connect() as conn:
+            conn.execute("DELETE FROM crm_qualifications")
 
     def load_qualification(self, customer_id: str, enquiry_id: str) -> QualificationRecord:
         with self.pg.connect() as conn:
