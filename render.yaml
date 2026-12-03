@@ -1,0 +1,22 @@
+# Render Blueprint: New > Blueprint > pick this repo.
+services:
+  - type: web
+    name: enquiry-qualifier-api
+    runtime: python
+    plan: free
+    region: frankfurt
+    rootDir: enquiry-qualifier
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn api.app:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.8"
+      - key: ANALYZER
+        value: rule-based          # change to gaik once a model key is added below
+      - key: DATA_DIR
+        value: /tmp/enquiry-data   # demo storage; resets when the service restarts
+      - key: API_KEY
+        sync: false                # optional; you are asked for a value on first deploy
+      # For ANALYZER=gaik also add LLM_PROVIDER and your provider's key variables.

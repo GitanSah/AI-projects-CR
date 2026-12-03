@@ -10,3 +10,4 @@ build/
 # runtime output
 enquiry-qualifier/crm_store/
 enquiry-qualifier/sample_data/enquiry.eml
+enquiry-qualifier/data/

@@ -15,7 +15,7 @@ from pathlib import Path
 from .analyzers import Analyzer, AnalysisDraft, finalize
 from .crm import CRMAdapter
 from .ingest import load_enquiry_email
-from .models import (CatalogueService, Customer, Decision, DecisionOutcome,
+from .models import (CatalogueService, Customer, Decision, DecisionOutcome, Enquiry,
                      EnquiryAnalysis, EnquiryStatus, ExtractedFact,
                      QualificationRecord, ServiceSuggestion)
 
@@ -37,7 +37,14 @@ class QualificationService:
               coordinator: str = "coordinator") -> QualificationRecord:
         if customer_id not in self.customers:
             raise WorkflowError(f"Unknown customer {customer_id!r}; select one from the customer list")
-        enquiry = load_enquiry_email(Path(email_path), customer_id, attachments)
+        return self.start_from_enquiry(load_enquiry_email(Path(email_path), customer_id, attachments),
+                                       coordinator)
+
+    def start_from_enquiry(self, enquiry: Enquiry, coordinator: str = "coordinator") -> QualificationRecord:
+        if enquiry.customer_id not in self.customers:
+            raise WorkflowError(f"Unknown customer {enquiry.customer_id!r}; select one from the customer list")
+        if not any(d.text.strip() for d in enquiry.documents):
+            raise WorkflowError("The enquiry has no readable text")
         rec = QualificationRecord(enquiry=enquiry)
         rec.log(coordinator, "uploaded",
                 f"{len(enquiry.documents)} document(s): {[d.name for d in enquiry.documents]}")
@@ -126,6 +133,18 @@ class QualificationService:
         self.crm.save_qualification(rec)   # persist the save event too
         return location
 
+    def proceed_blockers(self, rec: QualificationRecord) -> list[str]:
+        """Why 'Proceed to quotation' is not allowed yet (empty list = allowed)."""
+        if rec.status in (EnquiryStatus.PROCEEDED, EnquiryStatus.CLOSED):
+            return [f"Enquiry already {rec.status.value}"]
+        if rec.current_analysis is None:
+            return ["Not analysed yet"]
+        reasons = []
+        if not rec.selected_service_ids:
+            reasons.append("No catalogue service selected")
+        reasons += [f"Missing: {q.key}" for q in rec.current_analysis.questions if not q.answered]
+        return reasons
+
     # internals --------------------------------------------------------------
     def _recompute(self, rec: QualificationRecord, facts: list[ExtractedFact]) -> None:
         a = rec.current_analysis
@@ -133,7 +152,7 @@ class QualificationService:
         cat = {s.service_id: s for s in self.catalogue}
         suggestions = [by_id.get(sid) or ServiceSuggestion(service_id=sid, service_name=cat[sid].name,
                                                            reason="Selected by coordinator")
-                       for sid in rec.selected_service_ids]
+                       for sid in rec.selected_service_ids if sid in cat]
         draft = AnalysisDraft(a.summary, a.customer_needs, facts, suggestions)
         new = finalize(draft, self.catalogue, a.analyzer, previous_questions=a.questions)
         # keep answered questions visible for the audit trail
