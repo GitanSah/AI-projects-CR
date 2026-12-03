@@ -2,7 +2,7 @@
 
 **Team:** Gitanjali Sahoo · **Date:** 3 December 2026
 **Live demo:** https://enquiry-qualifier.lovable.app/ (UI) · https://enquiry-qualifier-api.onrender.com/docs (API)
-**Code:** `GitanSah/AI-projects-CR` (private), folder `enquiry-qualifier/`
+**Code:** https://github.com/GitanSah/AI-projects-CR (folder `enquiry-qualifier/`)
 
 The solution assesses incoming customer enquiries for **Arvotec Oy** (fictional technical building services).
 It decides with the coordinator whether to proceed to quotation. The AI reads the e-mail and its attachments,
