@@ -39,7 +39,7 @@ def test_full_flow_with_pasted_email(client):
 
     # proceeding is blocked while questions are open
     blocked = client.post(f"/api/enquiries/{eid}/decision",
-                          json={"outcome": "proceed_to_quotation", "reason": "go", "coordinator": "anna"})
+                          json={"outcome": "proceed_to_quotation", "reason": "Looks good", "coordinator": "anna"})
     assert blocked.status_code == 409
 
     e = client.post(f"/api/enquiries/{eid}/correction",
