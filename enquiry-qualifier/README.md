@@ -5,6 +5,18 @@ attachments, summarises the customer's needs, suggests services from the **actua
 the **questions to ask** when essential information is missing. The coordinator answers, corrects and
 decides. The result is saved against the customer in the CRM.
 
+## 🚀 Live demo
+
+| | Link |
+|---|---|
+| **App** (Lovable front end) | https://enquiry-qualifier.lovable.app/ |
+| **API** (FastAPI on Render) | https://enquiry-qualifier-api.onrender.com/docs |
+| **Health check** | https://enquiry-qualifier-api.onrender.com/health |
+
+The demo uses made-up sample data and runs in offline mode, with no AI key. The free Render service
+sleeps when idle, so the first request can take up to a minute. To see the full workflow quickly,
+click **Try demo enquiry**.
+
 ```
 python -m enquiry_qualifier.cli --analyzer rule-based        # offline demo, no API key
 python -m enquiry_qualifier.cli --analyzer gaik --provider azure
