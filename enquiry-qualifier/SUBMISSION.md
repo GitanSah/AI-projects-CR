@@ -217,3 +217,12 @@ are all in the audit trail.
   the classification would need to be re-assessed.
 - The LLM itself is a general-purpose AI model whose provider carries the GPAI obligations. Arvotec is the
   *deployer*.
+
+## How this was built
+
+I designed and built this solution with **Claude (Anthropic) as an AI coding assistant**. I defined the problem,
+workflow, requirements and priorities, chose the architecture and deployment (FastAPI, Render, Neon Postgres,
+Lovable), reviewed the generated code and tested the deployed app end to end. Claude helped write code, tests and
+documentation, and helped research the GAIK toolkit APIs. All decisions, the business rules taken from the Arvotec
+catalogue, and the final submission were reviewed and approved by me. The commit history shows this collaboration
+(`Co-Authored-By: Claude`).
