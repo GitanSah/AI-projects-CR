@@ -62,6 +62,7 @@ enquiry_qualifier/
   analyzers/rule_based.py      Offline regex/keyword backend (tests, demo, fallback)
   workflow.py          Steps 1-6 as a state machine with business rules
   crm.py               CRMAdapter protocol + JsonFileCRM + compact CRM payload
+  storage.py           Record store + CRM in Postgres (DATABASE_URL) or local files
   cli.py               End-to-end demo
 ```
 
@@ -216,8 +217,10 @@ Every enquiry response includes `can_proceed` and `proceed_blockers`, so the UI 
 
 Notes:
 - The free plan sleeps after inactivity, so the first call can take about 50 seconds.
-- Demo data lives in `/tmp` and resets when the service restarts. Use a persistent disk or Postgres
-  for real use.
+- **Storage:** set `DATABASE_URL` to a Postgres connection string (for example a free Neon database)
+  and enquiries and CRM records survive restarts and redeploys. The tables `enquiry_records` and
+  `crm_qualifications` are created automatically. Without `DATABASE_URL`, data is kept in files under
+  `DATA_DIR`, which Render wipes on every restart. `/health` shows the active storage (`postgres` or `file`).
 - The same code also runs from the `Dockerfile` on Railway, Fly.io, Azure Container Apps or CSC Rahti.
 
 **Front end:** paste [`docs/LOVABLE_PROMPT.md`](docs/LOVABLE_PROMPT.md) into a new Lovable project and

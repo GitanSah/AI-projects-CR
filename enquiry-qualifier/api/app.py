@@ -11,6 +11,8 @@ Environment variables (all optional):
     DATA_DIR        where records and the CRM store are written (default ./data)
     CUSTOMERS_FILE  customer list CSV (default sample_data/customers.csv)
     CATALOGUE_FILE  service catalogue JSON/CSV (default sample_data/catalogue.json)
+    DATABASE_URL    Postgres connection string (Neon/Supabase/...); without it data is kept in files
+                    under DATA_DIR and is lost when the container restarts
     API_KEY         if set, every /api call must send header X-API-Key with this value
     CORS_ORIGINS    comma-separated extra allowed origins (Lovable and localhost are allowed by default)
 """
@@ -18,7 +20,6 @@ from __future__ import annotations
 
 import os
 import tempfile
-import threading
 from pathlib import Path
 from typing import Optional
 
@@ -27,10 +28,11 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
 from enquiry_qualifier.analyzers import get_analyzer
-from enquiry_qualifier.crm import JsonFileCRM, crm_payload
+from enquiry_qualifier.crm import crm_payload
 from enquiry_qualifier.ingest import (enquiry_from_eml_bytes, enquiry_from_parts,
                                       load_catalogue, load_customers)
 from enquiry_qualifier.models import DecisionOutcome, QualificationRecord
+from enquiry_qualifier.storage import build_storage
 from enquiry_qualifier.workflow import QualificationService, WorkflowError
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -41,31 +43,7 @@ ALLOWED_UPLOADS = {".eml", ".txt", ".md", ".pdf", ".docx", ".json", ".csv"}
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 
 
-# ---------- record store (in-progress enquiries) ------------------------------
-
-class RecordStore:
-    """One JSON file per enquiry. Decided enquiries are also written to the CRM."""
-
-    def __init__(self, root: Path):
-        self.root = root / "records"
-        self.root.mkdir(parents=True, exist_ok=True)
-        self._lock = threading.Lock()
-
-    def save(self, rec: QualificationRecord) -> None:
-        with self._lock:
-            (self.root / f"{rec.enquiry.enquiry_id}.json").write_text(
-                rec.model_dump_json(indent=2), encoding="utf-8")
-
-    def get(self, enquiry_id: str) -> QualificationRecord:
-        p = self.root / f"{Path(enquiry_id).name}.json"
-        if not p.exists():
-            raise HTTPException(404, f"Enquiry {enquiry_id} not found")
-        return QualificationRecord.model_validate_json(p.read_text(encoding="utf-8"))
-
-    def all(self) -> list[QualificationRecord]:
-        recs = [QualificationRecord.model_validate_json(p.read_text(encoding="utf-8"))
-                for p in self.root.glob("*.json")]
-        return sorted(recs, key=lambda r: r.audit[0].at if r.audit else 0, reverse=True)
+store, crm = build_storage(os.getenv("DATABASE_URL"), DATA_DIR)
 
 
 def _build_service() -> QualificationService:
@@ -75,12 +53,18 @@ def _build_service() -> QualificationService:
         analyzer=get_analyzer(analyzer_kind, **kwargs),
         catalogue=load_catalogue(CATALOGUE_FILE),
         customers=load_customers(CUSTOMERS_FILE),
-        crm=JsonFileCRM(DATA_DIR / "crm"),
+        crm=crm,
     )
 
 
 service = _build_service()
-store = RecordStore(DATA_DIR)
+
+
+def load_record(enquiry_id: str) -> QualificationRecord:
+    rec = store.get(enquiry_id)
+    if rec is None:
+        raise HTTPException(404, f"Enquiry {enquiry_id} not found")
+    return rec
 
 # ---------- app, CORS, auth ----------------------------------------------------
 
@@ -158,7 +142,7 @@ class DecisionIn(BaseModel):
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "analyzer": service.analyzer.name,
+    return {"status": "ok", "analyzer": service.analyzer.name, "storage": store.kind,
             "customers": len(service.customers), "catalogue_services": len(service.catalogue)}
 
 
@@ -195,7 +179,7 @@ async def upload_catalogue(file: UploadFile = File(...)):
 
 @app.get("/api/enquiries", dependencies=[Depends(require_api_key)])
 def list_enquiries(customer_id: Optional[str] = None):
-    recs = [r for r in store.all() if customer_id is None or r.enquiry.customer_id == customer_id]
+    recs = store.all(customer_id)
     return [{
         "enquiry_id": r.enquiry.enquiry_id,
         "customer_id": r.enquiry.customer_id,
@@ -248,13 +232,13 @@ def create_sample_enquiry(coordinator: str = "demo"):
 
 @app.get("/api/enquiries/{enquiry_id}", dependencies=[Depends(require_api_key)])
 def get_enquiry(enquiry_id: str):
-    return view(store.get(enquiry_id))
+    return view(load_record(enquiry_id))
 
 
 @app.post("/api/enquiries/{enquiry_id}/analyse", dependencies=[Depends(require_api_key)])
 def analyse_enquiry(enquiry_id: str):
     """Steps 2-3: (re)run the AI summary, catalogue suggestions and missing-info questions."""
-    rec = store.get(enquiry_id)
+    rec = load_record(enquiry_id)
     workflow_call(service.analyse, rec)
     store.save(rec)
     return view(rec)
@@ -263,7 +247,7 @@ def analyse_enquiry(enquiry_id: str):
 @app.post("/api/enquiries/{enquiry_id}/answers", dependencies=[Depends(require_api_key)])
 def record_answers(enquiry_id: str, body: AnswersIn):
     """Step 4: the customer's answers to the open questions."""
-    rec = store.get(enquiry_id)
+    rec = load_record(enquiry_id)
     workflow_call(service.record_answers, rec, body.answers, body.coordinator)
     store.save(rec)
     return view(rec)
@@ -272,7 +256,7 @@ def record_answers(enquiry_id: str, body: AnswersIn):
 @app.post("/api/enquiries/{enquiry_id}/correction", dependencies=[Depends(require_api_key)])
 def correct(enquiry_id: str, body: CorrectionIn):
     """Step 5a: corrected summary and/or selected catalogue services."""
-    rec = store.get(enquiry_id)
+    rec = load_record(enquiry_id)
     workflow_call(service.correct, rec, body.coordinator, summary=body.summary,
                   service_ids=body.service_ids)
     store.save(rec)
@@ -282,7 +266,7 @@ def correct(enquiry_id: str, body: CorrectionIn):
 @app.post("/api/enquiries/{enquiry_id}/decision", dependencies=[Depends(require_api_key)])
 def decide(enquiry_id: str, body: DecisionIn):
     """Steps 5b-6: proceed to quotation or close, then save to the CRM."""
-    rec = store.get(enquiry_id)
+    rec = load_record(enquiry_id)
     location = workflow_call(service.decide, rec, body.outcome, body.reason, body.coordinator,
                              body.override_missing_info)
     store.save(rec)
@@ -294,7 +278,4 @@ def customer_crm_history(customer_id: str):
     """Step 6 view: decided enquiries saved against this customer."""
     if customer_id not in service.customers:
         raise HTTPException(404, f"Customer {customer_id} not found")
-    folder = DATA_DIR / "crm" / customer_id
-    recs = [QualificationRecord.model_validate_json(p.read_text(encoding="utf-8"))
-            for p in folder.glob("*.json")] if folder.exists() else []
-    return [crm_payload(r) for r in recs]
+    return [crm_payload(r) for r in crm.list_for_customer(customer_id)]

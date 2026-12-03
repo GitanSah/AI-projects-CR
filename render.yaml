@@ -16,7 +16,9 @@ services:
       - key: ANALYZER
         value: rule-based          # change to gaik once a model key is added below
       - key: DATA_DIR
-        value: /tmp/enquiry-data   # demo storage; resets when the service restarts
+        value: /tmp/enquiry-data   # only used when DATABASE_URL is not set
+      - key: DATABASE_URL
+        sync: false                # Postgres connection string (e.g. Neon); keeps data across restarts
       - key: API_KEY
         sync: false                # optional; you are asked for a value on first deploy
       # For ANALYZER=gaik also add LLM_PROVIDER and your provider's key variables.
