@@ -1,0 +1,13 @@
+[project]
+name = "enquiry-qualifier"
+version = "0.1.0"
+description = "AI-assisted assessment of customer enquiries before quotation (GAIK-ready)"
+requires-python = ">=3.11"
+dependencies = ["pydantic>=2.6", "python-docx>=1.1"]
+
+[project.optional-dependencies]
+gaik = ["gaik[extract,parser]"]
+dev = ["pytest>=8"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
