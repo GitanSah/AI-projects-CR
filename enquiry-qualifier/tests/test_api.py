@@ -12,6 +12,7 @@ from sample_data.make_sample_email import ATTACHMENT, BODY  # noqa: E402
 @pytest.fixture
 def client(tmp_path, monkeypatch):
     monkeypatch.setenv("DATA_DIR", str(tmp_path))
+    monkeypatch.delenv("DATABASE_URL", raising=False)
     monkeypatch.delenv("API_KEY", raising=False)
     import api.app as app_module
     importlib.reload(app_module)
