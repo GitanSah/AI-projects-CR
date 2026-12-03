@@ -1,0 +1,25 @@
+name: enquiry-qualifier tests
+
+on:
+  push:
+    paths: ["enquiry-qualifier/**", ".github/workflows/enquiry-qualifier-tests.yml"]
+  pull_request:
+    paths: ["enquiry-qualifier/**", ".github/workflows/enquiry-qualifier-tests.yml"]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: enquiry-qualifier
+    strategy:
+      matrix:
+        python-version: ["3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - run: pip install "pydantic>=2.6" "python-docx>=1.1" "pytest>=8"
+      - run: python -m pytest -q
+      - run: python -m enquiry_qualifier.cli --analyzer rule-based --crm-dir /tmp/crm
