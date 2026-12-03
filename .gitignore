@@ -1,0 +1,12 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+.env
+*.egg-info/
+dist/
+build/
+# runtime output
+enquiry-qualifier/crm_store/
+enquiry-qualifier/sample_data/enquiry.eml
