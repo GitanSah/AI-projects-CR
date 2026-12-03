@@ -13,6 +13,8 @@ from sample_data.make_sample_email import ATTACHMENT, BODY  # noqa: E402
 def client(tmp_path, monkeypatch):
     monkeypatch.setenv("DATA_DIR", str(tmp_path))
     monkeypatch.delenv("DATABASE_URL", raising=False)
+    monkeypatch.setenv("DATASET", "it_sample")
+    monkeypatch.setenv("SEED_DEMO_DATA", "false")
     monkeypatch.delenv("API_KEY", raising=False)
     import api.app as app_module
     importlib.reload(app_module)
@@ -90,3 +92,49 @@ def test_cors_allows_lovable(client):
     r = client.options("/api/customers", headers={"Origin": "https://my-app.lovable.app",
                                                    "Access-Control-Request-Method": "GET"})
     assert r.headers.get("access-control-allow-origin") == "https://my-app.lovable.app"
+
+
+@pytest.fixture
+def arvotec_client(tmp_path, monkeypatch):
+    monkeypatch.setenv("DATA_DIR", str(tmp_path))
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    monkeypatch.setenv("DATASET", "arvotec_uc9")
+    monkeypatch.setenv("SEED_DEMO_DATA", "true")
+    monkeypatch.delenv("API_KEY", raising=False)
+    import api.app as app_module
+    importlib.reload(app_module)
+    return TestClient(app_module.app)
+
+
+def test_arvotec_dataset_is_seeded_on_startup(arvotec_client):
+    h = arvotec_client.get("/health").json()
+    assert h["dataset"] == "arvotec_uc9" and h["catalogue_services"] == 8
+    rows = arvotec_client.get("/api/enquiries").json()
+    assert {r["enquiry_id"] for r in rows} == {f"ENQ-0{i}" for i in range(1, 9) if i != 9} | {"ENQ-10"}
+    spam = next(r for r in rows if r["enquiry_id"] == "ENQ-07")
+    assert "spam" in spam["flags"]
+    e = arvotec_client.get("/api/enquiries/ENQ-06").json()
+    assert e["can_proceed"] is False
+    assert any("Uusimaa and Pirkanmaa" in b for b in e["proceed_blockers"])
+
+
+def test_auto_customer_match_and_follow_up(arvotec_client):
+    r = arvotec_client.post("/api/enquiries", data={
+        "email_text": "Hei, tarvitsisimme lämpökuvauksen. Talo 200 m2.", "subject": "Lämpökuvaus",
+        "sender": "Kari Lindholm <kari.isannoitsija@isannointi-lahti.example>"})
+    assert r.status_code == 201, r.text
+    e = r.json()
+    assert e["enquiry"]["customer_id"] == "K-1001" and e["is_new_customer"] is False
+    eid = e["enquiry"]["enquiry_id"]
+    assert "address" in [q["key"] for q in e["current_analysis"]["questions"] if not q["answer"]]
+    f = arvotec_client.post(f"/api/enquiries/{eid}/documents",
+                            data={"email_text": "Osoite: Koivutie 5, 02100 Espoo. Sopisi tammikuussa 2027."})
+    assert f.status_code == 200, f.text
+    facts = {x["key"]: x["value"] for x in f.json()["current_analysis"]["facts"]}
+    assert facts["address"].startswith("Koivutie 5")
+
+
+def test_sample_and_reset_guard(arvotec_client):
+    s = arvotec_client.post("/api/enquiries/sample")
+    assert s.status_code == 201 and s.json()["enquiry"]["enquiry_id"].startswith("DEMO-")
+    assert arvotec_client.post("/api/admin/reset-demo").status_code == 403   # no API_KEY configured

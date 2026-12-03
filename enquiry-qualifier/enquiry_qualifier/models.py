@@ -20,6 +20,10 @@ class Customer(BaseModel):
     name: str
     email_domain: Optional[str] = None
     segment: Optional[str] = None
+    type: Optional[str] = None
+    city: Optional[str] = None
+    main_contact_email: Optional[str] = None
+    is_placeholder: bool = False      # e.g. K-NEW "new customer" row
 
 
 class CatalogueService(BaseModel):
@@ -30,6 +34,10 @@ class CatalogueService(BaseModel):
     # Facts we must know before quoting this service. Drives the
     # missing-information check deterministically (not left to the LLM).
     required_info: list[str] = Field(default_factory=list)
+    required_info_labels: dict[str, str] = Field(default_factory=dict)  # key -> catalogue wording
+    name_fi: Optional[str] = None
+    eligibility: Optional[str] = None
+    indicative_price: Optional[str] = None
 
 
 # ---------- inputs ------------------------------------------------------------
@@ -72,12 +80,21 @@ class ServiceSuggestion(BaseModel):
 class MissingInfoQuestion(BaseModel):
     key: str
     question: str
+    question_fi: Optional[str] = None     # for the customer email when they write in Finnish
     needed_for: list[str] = Field(default_factory=list)   # service_ids
     answer: Optional[str] = None
 
     @property
     def answered(self) -> bool:
         return bool(self.answer and self.answer.strip())
+
+
+class Flag(BaseModel):
+    """Deterministic business-rule finding shown to the coordinator."""
+    kind: str            # spam | urgent | not_offered | new_customer | sender_mismatch | eligibility | info
+    severity: str        # info | warning | blocker
+    message: str
+    service_id: Optional[str] = None   # set when the flag concerns one service
 
 
 class EnquiryAnalysis(BaseModel):
@@ -88,6 +105,8 @@ class EnquiryAnalysis(BaseModel):
     questions: list[MissingInfoQuestion]
     analyzer: str                       # which backend produced it
     rejected_suggestions: list[str] = Field(default_factory=list)  # ids not in catalogue
+    flags: list[Flag] = Field(default_factory=list)
+    language: Optional[str] = None      # fi | en, detected from the customer's text
     created_at: datetime = Field(default_factory=utcnow)
 
     def fact(self, key: str) -> Optional[ExtractedFact]:

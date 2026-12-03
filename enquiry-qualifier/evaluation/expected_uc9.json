@@ -1,0 +1,12 @@
+{
+  "_note": "Hand-labelled expected handling of the GAIK UC9 enquiries, checked against Arvotec_service_catalogue_2027.pdf. State = after seeding (follow-up merged, customer answers recorded). ENQ-09 is a follow-up and is merged into ENQ-02.",
+  "ENQ-01": {"services": ["S-EA", "S-PV"], "open": ["roof_area_and_type", "roof_orientation", "grid_connection"], "flags": [], "recommendation": "ask_customer"},
+  "ENQ-02": {"services": ["S-MS"], "open": ["address"], "flags": ["urgent"], "recommendation": "ask_customer"},
+  "ENQ-03": {"services": [], "open": [], "flags": ["urgent", "not_offered"], "recommendation": "close"},
+  "ENQ-04": {"services": ["S-AS"], "open": [], "flags": [], "recommendation": "proceed"},
+  "ENQ-05": {"services": ["S-TH"], "open": [], "flags": ["new_customer"], "recommendation": "proceed"},
+  "ENQ-06": {"services": ["S-PV", "S-HM"], "open": ["response_time"], "flags": ["eligibility_blocker:S-HM"], "recommendation": "ask_customer"},
+  "ENQ-07": {"services": [], "open": [], "flags": ["spam"], "recommendation": "close"},
+  "ENQ-08": {"services": ["S-VD"], "open": [], "flags": [], "recommendation": "proceed"},
+  "ENQ-10": {"services": [], "open": [], "flags": ["not_offered", "new_customer"], "recommendation": "close"}
+}

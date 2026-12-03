@@ -64,11 +64,15 @@ def ground(suggestions: list[ServiceSuggestion],
     return kept, rejected
 
 
-def essential_info(service_ids: list[str], catalogue: list[CatalogueService]) -> dict[str, list[str]]:
+def essential_info(service_ids: list[str], catalogue: list[CatalogueService],
+                   base_keys: list[str] | None = None) -> dict[str, list[str]]:
     """key -> service_ids that need it (base keys map to ["*"])."""
-    needed: dict[str, list[str]] = {k: ["*"] for k in BASE_REQUIRED_INFO}
+    base = BASE_REQUIRED_INFO if base_keys is None else base_keys
+    needed: dict[str, list[str]] = {k: ["*"] for k in base}
     by_id = {s.service_id: s for s in catalogue}
     for sid in service_ids:
+        if sid not in by_id:
+            continue
         for key in by_id[sid].required_info:
             needed.setdefault(key, [])
             if sid not in needed[key]:

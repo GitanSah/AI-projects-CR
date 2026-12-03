@@ -1,0 +1,8 @@
+customer_id,name,type,city,main_contact_email
+K-1001,As Oy Koivukallio,housing company,Espoo,kari.isannoitsija@isannointi-lahti.example
+K-1002,Kiinteistö Oy Teollisuuskatu 12,commercial property,Tampere,facility@tk12.example
+K-1003,Hämeenlinnan Seurakuntayhtymä,parish union,Hämeenlinna,kiinteistot@hlseurakunta.example
+K-1004,Lounais-Suomen Logistiikka Oy,logistics,Turku,tekninen@lsl-logistics.example
+K-1005,Päiväkoti Pikku-Myyrä (Vantaan kaupunki),municipal daycare,Vantaa,tilapalvelut@vantaa-demo.example
+K-1006,Ravintola Kuu ja Tähti Oy,restaurant,Helsinki,owner@kuujatahti.example
+K-NEW,(placeholder for new customers),—,—,—
